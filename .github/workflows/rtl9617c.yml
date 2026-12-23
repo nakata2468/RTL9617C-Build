@@ -12,8 +12,9 @@
 
 name: RTL9617c Builder
 
+# 2026-12-23 改造：仅允许手动触发（workflow_dispatch）。
+# 不再接受 repository_dispatch，杜绝 update-checker 或外部事件自动开编。
 on:
-  repository_dispatch:
   workflow_dispatch:
 
 permissions:
@@ -34,7 +35,7 @@ env:
 
 jobs:
   build:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
 
     steps:
     - name: Checkout
@@ -85,7 +86,9 @@ jobs:
 
     - name: Load custom configuration
       run: |
-        [ -e files ] && mv files openwrt/files
+        # 源码树自带 files/（含 www/iptv.m3u8），直接 mv 会嵌套成 openwrt/files/files/，
+        # 导致 usb-autoshare 等脚本进固件后落在 /files/ 而非 /sbin、/etc。改为合并复制。
+        [ -d files ] && { mkdir -p openwrt/files; cp -a files/. openwrt/files/; }
         [ -e $CONFIG_FILE ] && mv $CONFIG_FILE openwrt/.config
         chmod +x $DIY_P2_SH
         cd openwrt
@@ -99,6 +102,44 @@ jobs:
         make download -j8
         find dl -size -1024c -exec ls -l {} \;
         find dl -size -1024c -exec rm -f {} \;
+
+    - name: 校验单机型与关键包
+      run: |
+        cd openwrt
+        # 1) 机型锁定：只允许 youhua_pt1570_h10_ct_2p5g
+        DEV="youhua_pt1570_h10_ct_2p5g"
+        grep -q "^CONFIG_TARGET_MULTI_PROFILE=y" .config || { echo "::error::MULTI_PROFILE 未生效"; exit 1; }
+        grep -q "^CONFIG_TARGET_PER_DEVICE_ROOTFS=y" .config || { echo "::error::PER_DEVICE_ROOTFS 未生效"; exit 1; }
+        grep -q "^CONFIG_TARGET_DEVICE_taurus_generic_DEVICE_${DEV}=y" .config || { echo "::error::目标机型 ${DEV} 未选中"; exit 1; }
+        EXTRA=$(grep -oE "^CONFIG_TARGET_DEVICE_taurus_generic_DEVICE_[A-Za-z0-9_.-]+=y" .config \
+          | sed 's/.*_DEVICE_//; s/=y$//' | grep -vx "${DEV}" || true)
+        if [ -n "$EXTRA" ]; then
+          echo "::error::除 ${DEV} 外还勾中了: ${EXTRA}"
+          exit 1
+        fi
+        echo "✅ 单机型锁定: ${DEV}"
+
+        # 2) 关键包校验：defconfig 对依赖不满足的包会静默剔除，必须显式拦截
+        LIST="${GITHUB_WORKSPACE}/.github/required-packages.txt"
+        [ -f "$LIST" ] || { echo "::error::缺少 $LIST"; exit 1; }
+        MISS=""; BAD=""
+        while IFS= read -r p; do
+          p="${p%%#*}"
+          p="$(echo "$p" | tr -d ' \t\r')"
+          [ -z "$p" ] && continue
+          case "$p" in
+            \!*)
+              q="${p#!}"
+              if grep -q "^CONFIG_PACKAGE_${q}=y" .config; then BAD="$BAD $q"; fi
+              ;;
+            *)
+              if ! grep -q "^CONFIG_PACKAGE_${p}=y" .config; then MISS="$MISS $p"; fi
+              ;;
+          esac
+        done < "$LIST"
+        if [ -n "$MISS" ]; then echo "::error::defconfig 后缺失关键包:$MISS"; exit 1; fi
+        if [ -n "$BAD" ]; then echo "::error::以下包不应启用:$BAD"; exit 1; fi
+        echo "✅ 关键包校验通过"
 
     - name: Compile the firmware
       id: compile

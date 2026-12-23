@@ -16,18 +16,19 @@ env:
   REPO_URL: https://github.com/crysister/rtl9617c-immortalwrt
   REPO_BRANCH: master
 
+# 2026-12-23 改造：取消每 18 小时定时检查并自动发 repository_dispatch 触发构建。
+# 现在只保留手动运行（workflow_dispatch）用于查看上游是否有新提交；
+# 是否编译完全由用户下指令后手动触发 RTL9617c Builder 的 workflow_dispatch。
 on:
   workflow_dispatch:
-  schedule:
-    - cron: 0 */18 * * *
 
 permissions:
-  contents: write
+  contents: read
   actions: write
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
 
@@ -39,22 +40,20 @@ jobs:
 
     - name: Compare Commit Hash
       id: cacheHash
-      uses: actions/cache@v3
+      uses: actions/cache@v5
       with:
         path: .commitHash
         key: commitHash_${{ steps.getHash.outputs.commitHash }}
 
-    - name: Save New Commit Hash
+    - name: Report Update Status
       if: steps.cacheHash.outputs.cache-hit != 'true'
       run: |
-        echo ${{ steps.getHash.outputs.commitHash }} | tee .commitHash
+        echo "上游有新提交: ${{ steps.getHash.outputs.commitHash }}"
+        echo "::notice::发现上游更新，但不会自动构建；请用户下指令后手动触发 RTL9617c Builder。"
 
-    - name: Trigger build
-      if: steps.cacheHash.outputs.cache-hit != 'true'
-      uses: peter-evans/repository-dispatch@v2
-      with:
-        token: ${{ github.token }}
-        event-type: Source Code Update
+    - name: Report No Update
+      if: steps.cacheHash.outputs.cache-hit == 'true'
+      run: echo "上游无新提交，无需构建。"
 
     - name: Delete workflow runs
       uses: Mattraks/delete-workflow-runs@v2
