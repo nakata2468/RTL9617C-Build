@@ -87,7 +87,7 @@ jobs:
     - name: Load custom configuration
       run: |
         # 源码树自带 files/（含 www/iptv.m3u8），直接 mv 会嵌套成 openwrt/files/files/，
-        # 导致 usb-autoshare 等脚本进固件后落在 /files/ 而非 /sbin、/etc。改为合并复制。
+        # 导致自定义脚本与 apk 源配置进固件后落在 /files/ 而非 /sbin、/etc。改为合并复制。
         [ -d files ] && { mkdir -p openwrt/files; cp -a files/. openwrt/files/; }
         [ -e $CONFIG_FILE ] && mv $CONFIG_FILE openwrt/.config
         chmod +x $DIY_P2_SH

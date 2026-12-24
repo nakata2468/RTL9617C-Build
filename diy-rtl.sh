@@ -48,4 +48,53 @@ for d in package/custom/luci-theme-vantage package/custom/luci-app-vantage packa
     exit 1
   fi
 done
-echo "✅ diy-rtl.sh: helloworld feed + Vantage 全套 + OpenClash 已就绪"
+# ---------------------------------------------------------
+# 修复 apk update 报错：注释掉官方 snapshots 上不存在的 feed 源（幂等）
+# 上游 98-rtl9617c-apk-distfeeds 只注释 rtl9617c / video 两路 packages.adb，
+# 但默认生成的 distfeeds.list 还含 targets/taurus/generic/packages.adb 以及
+# rtl9617c_toys / fttr / fttr_core 等源（实测 404），会导致 apk update 报
+# "wget exited with error 8"。这里补齐全部注释规则，与 files/ 内的 ZJU 镜像
+# distfeeds.list 兼容（那 5 路通用源不会被误注释）。
+# ---------------------------------------------------------
+TARGET_DIR="target/linux/rtl9617c"
+if [ -d "target/linux/taurus" ]; then
+  TARGET_DIR="target/linux/taurus"
+fi
+DISTFEEDS_UCI="${TARGET_DIR}/base-files/etc/uci-defaults/98-rtl9617c-apk-distfeeds"
+if [ -f "$DISTFEEDS_UCI" ]; then
+  python3 - "$DISTFEEDS_UCI" <<'PY'
+import sys
+p = sys.argv[1]
+content = r"""#!/bin/sh
+
+distfeeds="/etc/apk/repositories.d/distfeeds.list"
+
+if [ -f "$distfeeds" ]; then
+	sed -i \
+		-e 's|^\(http://.*/targets/rtl9617c/.*packages\.adb\)$|# \1|' \
+		-e 's|^\(https://.*/targets/rtl9617c/.*packages\.adb\)$|# \1|' \
+		-e 's|^\(http://.*/targets/taurus/.*packages\.adb\)$|# \1|' \
+		-e 's|^\(https://.*/targets/taurus/.*packages\.adb\)$|# \1|' \
+		-e 's|^\(http://.*/packages/[^/]*/rtl9617c/packages\.adb\)$|# \1|' \
+		-e 's|^\(https://.*/packages/[^/]*/rtl9617c/packages\.adb\)$|# \1|' \
+		-e 's|^\(http://.*/packages/[^/]*/rtl9617c_toys/packages\.adb\)$|# \1|' \
+		-e 's|^\(https://.*/packages/[^/]*/rtl9617c_toys/packages\.adb\)$|# \1|' \
+		-e 's|^\(http://.*/packages/[^/]*/video/packages\.adb\)$|# \1|' \
+		-e 's|^\(https://.*/packages/[^/]*/video/packages\.adb\)$|# \1|' \
+		-e 's|^\(http://.*/packages/[^/]*/fttr/packages\.adb\)$|# \1|' \
+		-e 's|^\(https://.*/packages/[^/]*/fttr/packages\.adb\)$|# \1|' \
+		-e 's|^\(http://.*/packages/[^/]*/fttr_core/packages\.adb\)$|# \1|' \
+		-e 's|^\(https://.*/packages/[^/]*/fttr_core/packages\.adb\)$|# \1|' \
+		"$distfeeds"
+fi
+
+exit 0
+"""
+open(p, "w", encoding="utf-8", newline="\n").write(content)
+PY
+echo "OK: uci-defaults 已补齐 404 源注释规则"
+else
+  echo "::warning::未找到 $DISTFEEDS_UCI，跳过 apk 源修复"
+fi
+
+echo "✅ diy-rtl.sh: helloworld feed + Vantage 全套 + OpenClash + apk 源修复已就绪"
