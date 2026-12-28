@@ -1,0 +1,4 @@
+#!/bin/sh
+# 首次启动时开机自启挂载服务，创建 /etc/rc.d/S95usb-disk-mount
+/etc/init.d/usb-disk-mount enable >/dev/null 2>&1
+exit 0

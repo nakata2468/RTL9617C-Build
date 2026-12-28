@@ -1,0 +1,149 @@
+#!/bin/sh
+# 按分区格式自动挂载外置块设备；覆盖开机(含重启)与热插拔场景。
+# 只做挂载，不涉及 ksmbd 共享、不修改 UCI 配置。
+
+PROG="usb-disk-mount"
+MOUNT_BASE="/mnt"
+LOCK_DIR="/tmp/.usb-disk-mount.lock"
+
+log_msg() {
+	logger -t "$PROG" "$1"
+}
+
+release_lock() {
+	rmdir "$LOCK_DIR" 2>/dev/null
+}
+
+acquire_lock() {
+	local i=0
+	while ! mkdir "$LOCK_DIR" 2>/dev/null; do
+		i=$((i + 1))
+		[ "$i" -ge 20 ] && return 1
+		sleep 1
+	done
+	return 0
+}
+
+# 检查设备是否已按预期挂载点、文件系统与关键选项挂载
+# 参数: dev  expected_fstype(可为空)  required_options(逗号分隔)
+is_mounted_ok() {
+	local dev="$1" expected_fstype="$2" required_options="$3"
+	local line mp fstype_now opts o
+
+	line="$(awk -v d="/dev/$dev" '$1 == d { print $2 " " $3 " " $4; exit }' /proc/mounts)"
+	[ -n "$line" ] || return 1
+	mp="${line%% *}"
+	line="${line#* }"
+	fstype_now="${line%% *}"
+	opts="${line#* }"
+
+	[ "$mp" = "$MOUNT_BASE/$dev" ] || return 1
+	[ -z "$expected_fstype" ] || [ "$fstype_now" = "$expected_fstype" ] || return 1
+	for o in $(printf '%s' "$required_options" | tr ',' ' '); do
+		case ",$opts," in
+			*",$o,"*) ;;
+			*) return 1 ;;
+		esac
+	done
+	return 0
+}
+
+mount_dev() {
+	local dev="$1" type="" fstype="" opts="" check="" i=0
+	local current_mp="" out="" rc=0
+
+	case "$dev" in
+		sd*[0-9]|mmcblk*p[0-9]) ;;
+		*) return 0 ;;
+	esac
+	[ -b "/dev/$dev" ] || return 0
+
+	# 热插拔事件刚到时 blkid/分区表可能尚未就绪，最多等待 8 秒
+	while [ "$i" -lt 8 ]; do
+		type="$(blkid -o value -s TYPE "/dev/$dev" 2>/dev/null)"
+		[ -n "$type" ] && break
+		i=$((i + 1))
+		sleep 1
+	done
+	if [ -z "$type" ]; then
+		log_msg "/dev/$dev: blkid returned no TYPE, skipped"
+		return 0
+	fi
+
+	case "$type" in
+		ntfs)
+			fstype="ntfs3"
+			opts="rw,noatime,iocharset=utf8,umask=000,windows_names"
+			check="noatime,iocharset=utf8"
+			;;
+		exfat)
+			fstype="exfat"
+			opts="rw,noatime,iocharset=utf8,umask=000"
+			check="noatime,iocharset=utf8"
+			;;
+		vfat|msdos)
+			fstype="vfat"
+			opts="rw,noatime,iocharset=utf8,umask=000"
+			check="noatime,iocharset=utf8"
+			;;
+		ext2|ext3|ext4)
+			fstype=""
+			opts="rw,noatime"
+			check="noatime"
+			;;
+		*)
+			log_msg "/dev/$dev: unsupported fs '$type', skipped"
+			return 0
+			;;
+	esac
+
+	# 已按预期挂载则幂等跳过，避免重复卸载造成抖动
+	is_mounted_ok "$dev" "$fstype" "$check" && return 0
+
+	# 若已被其它机制按默认参数挂载，先卸载再按预设参数重挂
+	current_mp="$(awk -v d="/dev/$dev" '$1 == d { print $2; exit }' /proc/mounts)"
+	if [ -n "$current_mp" ]; then
+		umount "$current_mp" 2>/dev/null
+		if [ -n "$(awk -v d="/dev/$dev" '$1 == d { print $2; exit }' /proc/mounts)" ]; then
+			log_msg "/dev/$dev: already mounted at $current_mp and busy, kept as is"
+			return 1
+		fi
+	fi
+
+	mkdir -p "$MOUNT_BASE/$dev" || {
+		log_msg "/dev/$dev: cannot create $MOUNT_BASE/$dev"
+		return 1
+	}
+
+	if [ -n "$fstype" ]; then
+		out="$(mount -t "$fstype" -o "$opts" "/dev/$dev" "$MOUNT_BASE/$dev" 2>&1)"
+	else
+		out="$(mount -o "$opts" "/dev/$dev" "$MOUNT_BASE/$dev" 2>&1)"
+	fi
+	rc=$?
+	if [ "$rc" -eq 0 ]; then
+		log_msg "/dev/$dev ($type) mounted at $MOUNT_BASE/$dev with $opts"
+	else
+		log_msg "/dev/$dev ($type) mount failed (rc=$rc): $out"
+	fi
+	return "$rc"
+}
+
+acquire_lock || { log_msg "another instance is running, exit"; exit 1; }
+trap release_lock EXIT INT TERM
+
+case "$1" in
+	all)
+		for dev in /dev/sd*[0-9] /dev/mmcblk*p[0-9]; do
+			[ -b "$dev" ] || continue
+			mount_dev "${dev#/dev/}"
+		done
+		;;
+	"")
+		echo "usage: $0 all | <devname>" >&2
+		exit 1
+		;;
+	*)
+		mount_dev "${1##*/}"
+		;;
+esac

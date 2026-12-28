@@ -1,0 +1,17 @@
+#!/bin/sh
+# 外置块设备热插拔(add)时按分区格式自动挂载，不涉及 ksmbd 共享
+[ "$ACTION" = "add" ] || exit 0
+
+dev="${DEVNAME:-${DEVPATH##*/}}"
+case "$dev" in
+	sd*[0-9]|mmcblk*p[0-9]) ;;
+	*) exit 0 ;;
+esac
+
+# 后台延迟执行：等待 blkid/分区表就绪，且不阻塞 hotplug 队列
+(
+	sleep 3
+	/usr/sbin/usb-disk-mount "$dev"
+) >/dev/null 2>&1 &
+
+exit 0

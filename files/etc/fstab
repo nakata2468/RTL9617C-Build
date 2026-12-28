@@ -1,3 +1,0 @@
-# 手动挂载外接 NTFS 硬盘的预设参数（不含自动挂载脚本，开机/插盘不会自动挂载）
-# 用法：mkdir -p /mnt/sda1 && mount /mnt/sda1
-/dev/sda1   /mnt/sda1   ntfs3   rw,noatime,iocharset=utf8,umask=000,windows_names   0 0

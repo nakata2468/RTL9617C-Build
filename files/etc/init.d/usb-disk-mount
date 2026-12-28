@@ -1,0 +1,13 @@
+#!/bin/sh /etc/rc.common
+# 开机(含重启)时扫描已在位的外置块设备并按分区格式挂载
+# 开机后的热插拔由 /etc/hotplug.d/block/40-usb-disk-mount 处理
+
+START=95
+
+boot() {
+	start
+}
+
+start() {
+	/usr/sbin/usb-disk-mount all
+}
