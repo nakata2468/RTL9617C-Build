@@ -1,0 +1,13 @@
+diff --git a/target/linux/taurus/dts/rtl9617c-pt1570-h10.dtsi b/target/linux/taurus/dts/rtl9617c-pt1570-h10.dtsi
+--- a/target/linux/taurus/dts/rtl9617c-pt1570-h10.dtsi
++++ b/target/linux/taurus/dts/rtl9617c-pt1570-h10.dtsi
+@@ -497,7 +497,9 @@
+ &usb3 {
+ 	#address-cells = <1>;
+ 	#size-cells = <0>;
+ 	snps,parkmode-disable-ss-quirk;
++	snps,dis-u1-entry-quirk;
++	snps,dis-u2-entry-quirk;
+ 	status = "okay";
+ 
+ 	usb_port1: port@1 {
