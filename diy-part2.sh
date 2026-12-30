@@ -23,10 +23,21 @@
 # 注入 WFO TX 完成停滞检测修复（仅修改 feeds 中的 rtl9617c-wfo/kmod/wfo.c）
 # 基线：crysister/rtl9617c-wfo@5c6f457 (r26)；不改 USB 速率与其他包。
 # ---------------------------------------------------------
-WFO_FEED_DIR="openwrt/feeds/rtl9617c/rtl9617c-wfo"
 WFO_PATCH="${GITHUB_WORKSPACE}/patches/rtl9617c-wfo-tx-comp-stall.patch"
-if [ ! -f "$WFO_FEED_DIR/kmod/wfo.c" ]; then
-  echo "::error::未找到 WFO 源码 $WFO_FEED_DIR/kmod/wfo.c，无法注入修复补丁"
+# workflow 在 "cd openwrt" 后执行本脚本，故优先使用 GITHUB_WORKSPACE 绝对路径；
+# 兼容从仓库根目录或 openwrt 目录直接执行。
+WFO_FEED_DIR=""
+for cand in \
+  "${GITHUB_WORKSPACE}/openwrt/feeds/rtl9617c/rtl9617c-wfo" \
+  "feeds/rtl9617c/rtl9617c-wfo" \
+  "openwrt/feeds/rtl9617c/rtl9617c-wfo"; do
+  if [ -f "$cand/kmod/wfo.c" ]; then
+    WFO_FEED_DIR="$cand"
+    break
+  fi
+done
+if [ -z "$WFO_FEED_DIR" ]; then
+  echo "::error::未找到 WFO 源码 feeds/rtl9617c/rtl9617c-wfo/kmod/wfo.c，无法注入修复补丁"
   exit 1
 fi
 if grep -q "WFO_TX_COMP_STALL_STRIKES" "$WFO_FEED_DIR/kmod/wfo.c"; then
