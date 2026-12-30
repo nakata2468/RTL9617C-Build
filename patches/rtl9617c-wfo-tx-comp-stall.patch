@@ -1,5 +1,5 @@
 diff --git a/kmod/wfo.c b/kmod/wfo.c
-index 0160b67..1461832 100644
+index 0160b67..634b6dc 100644
 --- a/kmod/wfo.c
 +++ b/kmod/wfo.c
 @@ -83,6 +83,9 @@ module_param(reboot_on_fail, bool, 0644);
@@ -131,7 +131,29 @@ index 0160b67..1461832 100644
  
  	wfo_tx_open(pe);
  	wfo_rx_open(pe);
-@@ -10172,6 +10239,9 @@ static int wfo_dbg_watchdog_show(struct seq_file *m, void *v)
+@@ -8744,7 +8811,7 @@ static int wfo_status_show(void *wfo_ctx, struct seq_file *m)
+ 		   atomic_read(&wfo_last_recover_ms),
+ 		   atomic_read(&wfo_total_failures));
+ 	if (READ_ONCE(pe->attached)) {
+-		seq_printf(m, "hw_idx: rxq=%08x rpq=%08x cfg1=%08x exp=%08x rx_desa=%08x rpq_desa=%08x edca_be=%08x preld=%08x d208=%08x bfee=%08x/%08x\n",
++		seq_printf(m, "hw_idx: rxq=%08x rpq=%08x cfg1=%08x exp=%08x rx_desa=%08x rpq_desa=%08x edca_be=%08x preld=%08x d208=%08x bfee=%08x/%08x cmac_en=%08x busy3=%08x busy1=%08x busy2=%08x\n",
+ 			   wfo_read32(pe, R_AX_RXQ_RXBD_IDX_V1),
+ 			   wfo_read32(pe, R_AX_RPQ_RXBD_IDX_V1),
+ 			   wfo_read32(pe, R_AX_HAXI_INIT_CFG1),
+@@ -8755,7 +8822,11 @@ static int wfo_status_show(void *wfo_ctx, struct seq_file *m)
+ 			   wfo_read32(pe, R_AX_TXPKTCTL_B0_PRELD_CFG0),
+ 			   wfo_read32(pe, 0xd208),
+ 			   wfo_read32(pe, 0xcd88),
+-			   wfo_read32(pe, 0xcd94));
++			   wfo_read32(pe, 0xcd94),
++			   wfo_read32(pe, R_AX_CMAC_FUNC_EN),
++			   wfo_read32(pe, R_AX_HAXI_DMA_BUSY3),
++			   wfo_read32(pe, R_AX_HAXI_DMA_BUSY1),
++			   wfo_read32(pe, R_AX_HAXI_DMA_BUSY2));
+ 		for (i = 0; i < ARRAY_SIZE(pe->vifs); i++) {
+ 			if (!pe->vifs[i].valid)
+ 				continue;
+@@ -10172,6 +10243,9 @@ static int wfo_dbg_watchdog_show(struct seq_file *m, void *v)
  			   READ_ONCE(wfo_stall_strikes[core]),
  			   st.exc_cause, st.exc_epc, st.exc_badvaddr);
  	}
@@ -141,7 +163,7 @@ index 0160b67..1461832 100644
  	return 0;
  }
  DEFINE_SHOW_ATTRIBUTE(wfo_dbg_watchdog);
-@@ -10480,6 +10550,10 @@ static int __init rtl9617c_wfo_init(void)
+@@ -10480,6 +10554,10 @@ static int __init rtl9617c_wfo_init(void)
  	WRITE_ONCE(wfo_slow_strikes[1], 0);
  	WRITE_ONCE(wfo_stall_strikes[0], 0);
  	WRITE_ONCE(wfo_stall_strikes[1], 0);
