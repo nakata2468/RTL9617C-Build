@@ -18,3 +18,23 @@
 
 # Modify hostname
 #sed -i 's/OpenWrt/P3TERX-Router/g' package/base-files/files/bin/config_generate
+
+# ---------------------------------------------------------
+# 注入 WFO TX 完成停滞检测修复（仅修改 feeds 中的 rtl9617c-wfo/kmod/wfo.c）
+# 基线：crysister/rtl9617c-wfo@5c6f457 (r26)；不改 USB 速率与其他包。
+# ---------------------------------------------------------
+WFO_FEED_DIR="openwrt/feeds/rtl9617c/rtl9617c-wfo"
+WFO_PATCH="${GITHUB_WORKSPACE}/patches/rtl9617c-wfo-tx-comp-stall.patch"
+if [ ! -f "$WFO_FEED_DIR/kmod/wfo.c" ]; then
+  echo "::error::未找到 WFO 源码 $WFO_FEED_DIR/kmod/wfo.c，无法注入修复补丁"
+  exit 1
+fi
+if grep -q "WFO_TX_COMP_STALL_STRIKES" "$WFO_FEED_DIR/kmod/wfo.c"; then
+  echo "✅ WFO TX 完成停滞检测补丁已应用"
+else
+  (cd "$WFO_FEED_DIR" && git apply "$WFO_PATCH") || {
+    echo "::error::WFO 补丁应用失败（上游 rtl9617c-wfo 可能已更新，请检查补丁基线）"
+    exit 1
+  }
+  echo "✅ 已注入 WFO TX 完成停滞检测补丁"
+fi
