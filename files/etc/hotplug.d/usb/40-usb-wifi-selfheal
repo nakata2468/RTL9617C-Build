@@ -1,0 +1,5 @@
+#!/bin/sh
+# USB3 机械盘插拔/重枚举时，延后触发 2.4G 自愈检查（带去抖，避免频繁重启驱动）
+[ "$ACTION" = "add" ] || [ "$ACTION" = "remove" ] || exit 0
+[ -x /usr/sbin/rtl9617c-wifi-selfheal ] || exit 0
+/usr/sbin/rtl9617c-wifi-selfheal --event

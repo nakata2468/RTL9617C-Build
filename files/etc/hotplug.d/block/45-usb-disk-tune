@@ -1,0 +1,18 @@
+#!/bin/sh
+# 降低 USB3 机械盘的并发命令数与单次传输块大小，减少桥接芯片电流尖峰与
+# 共享电源/时钟域扰动；保持 USB3 5000 Mbps，不降速、不改挂载与共享配置。
+[ "$ACTION" = "add" ] || exit 0
+[ -n "$DEVNAME" ] || exit 0
+
+SYS="/sys/block/$DEVNAME"
+[ -d "$SYS" ] || exit 0
+DRV="$(basename "$(readlink -f "$SYS/device/driver" 2>/dev/null)" 2>/dev/null)"
+case "$DRV" in
+	uas|usb-storage) ;;
+	*) exit 0 ;;
+esac
+
+[ -w "$SYS/device/queue_depth" ] && echo 8 > "$SYS/device/queue_depth" 2>/dev/null
+[ -w "$SYS/queue/nr_requests" ] && echo 16 > "$SYS/queue/nr_requests" 2>/dev/null
+[ -w "$SYS/queue/max_sectors_kb" ] && echo 128 > "$SYS/queue/max_sectors_kb" 2>/dev/null
+logger -t usb-disk-tune "$DEVNAME ($DRV): queue_depth=8 nr_requests=16 max_sectors_kb=128" 2>/dev/null || true

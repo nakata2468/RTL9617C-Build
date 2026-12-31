@@ -51,10 +51,10 @@ else
 fi
 
 # ---------------------------------------------------------
-# 注入 USB3 SS 链路 U1/U2 省电禁用补丁（保持 5000 Mbps，不降速、不降级 WFO）
-# 实测：插盘后约 2.7~3.0s RPQ producer(0x121C) 静默冻结，而 0xC000/0x1208/cfg1
-# 与拔盘时逐位一致，RXQ 仍正常推进；推测与 SS 链路进入 U1/U2 省电态引起的
-# 共享时钟/电源域扰动相关。仅禁 U1/U2，放开 SusPHY 省电与硬盘停转能力。
+# 注入 USB3 SS 链路与 PHY 电源域稳定补丁（保持 5000 Mbps，不降速、不降级 WFO）
+# 实测：U1/U2 禁用不足以阻止插盘后 ~3s 的 RPQ 冻结；完全禁用 WFO 后 2.4G 仍复现
+# 且 USB3 机械盘反复断连重枚举。故补充 SusPHY/DWC3 链路稳定 quirk 与 VBUS/VAUX
+# 上电复位延时，减少 USB3 SS 机械盘对共享电源/时钟域的瞬态冲击。
 # ---------------------------------------------------------
 DTS_PATCH="${GITHUB_WORKSPACE}/patches/rtl9617c-usb3-ss-link-stabilize.patch"
 DTS_ROOT=""
@@ -72,12 +72,12 @@ if [ -z "$DTS_ROOT" ]; then
   exit 1
 fi
 DTS_FILE="$DTS_ROOT/target/linux/taurus/dts/rtl9617c-pt1570-h10.dtsi"
-if grep -q "snps,dis-u1-entry-quirk" "$DTS_FILE"; then
-  echo "✅ USB3 SS 链路 U1/U2 省电禁用补丁已应用"
+if grep -q "snps,dis_u3_susphy_quirk" "$DTS_FILE"; then
+  echo "✅ USB3 SS 链路与 PHY 电源域稳定补丁已应用"
 else
   (cd "$DTS_ROOT" && git apply "$DTS_PATCH") || {
-    echo "::error::USB3 SS 链路 U1/U2 省电禁用补丁应用失败（请检查 DTS 基线）"
+    echo "::error::USB3 SS 链路与 PHY 电源域稳定补丁应用失败（请检查 DTS/PHY 基线）"
     exit 1
   }
-  echo "✅ 已注入 USB3 SS 链路 U1/U2 省电禁用补丁（保留 SusPHY 省电，保持 5000 Mbps）"
+  echo "✅ 已注入 USB3 SS 链路与 PHY 电源域稳定补丁（保持 5000 Mbps）"
 fi
