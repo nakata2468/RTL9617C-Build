@@ -4,4 +4,3 @@ files/** text eol=lf
 diy-rtl.sh text eol=lf
 diy-part1.sh text eol=lf
 diy-part2.sh text eol=lf
-patches/** text eol=lf
